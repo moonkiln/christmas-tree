@@ -32,7 +32,7 @@ export function galaxyPoint() {
 }
 
 export const COMMON = /* glsl */ `
-uniform float uTime, uMorph, uLit, uPR;
+uniform float uTime, uMorph, uLit, uPR, uCandy;
 uniform vec4 uWave[6];
 float morphK(float seed, float y) {
   return smoothstep(0., 1., clamp(uMorph * 1.8 - seed * .45 - y * .03, 0., 1.));
@@ -123,25 +123,28 @@ function buildBulbs(U, count) {
   g.setAttribute('aSeed', attr(seed, 3));
   const m = pointsMaterial(U, /* glsl */ `
     attribute vec3 aFar, aColor, aSeed;
-    varying vec3 vC; varying float vI;
+    varying vec3 vC; varying float vI, vCandy;
     void main() {
+      vCandy = uCandy;
       float m = morphK(aSeed.x, position.y);
       vec3 p = place(position, aFar, m);
       vec4 mv = modelViewMatrix * vec4(p, 1.);
       float tw = .62 + .38 * sin(uTime * (1.2 + aSeed.y * 2.2) + aSeed.x * 40.);
       float w = waveK(position.y);
       vI = litK(position.y) * (tw + w * 1.7);
-      vC = aColor;
+      // 拐杖糖魔法：灯串变成旋转的红白条纹
+      float stripe = step(.5, fract(atan(position.z, position.x) * .3183 + position.y * .32 - uTime * .22));
+      vC = mix(aColor, mix(vec3(1., .01, .015), vec3(.95, .93, .9), stripe), uCandy);
       gl_Position = projectionMatrix * mv;
-      gl_PointSize = aSeed.z * uPR * (360. + 190. * min(w, 1.5)) / -mv.z * step(.01, vI);
+      gl_PointSize = aSeed.z * uPR * (360. + 190. * min(w, 1.5)) * (1. + uCandy * .35) / -mv.z * step(.01, vI);
     }`, /* glsl */ `
-    varying vec3 vC; varying float vI;
+    varying vec3 vC; varying float vI, vCandy;
     void main() {
       float d = length(gl_PointCoord - .5) * 2.;
       if (d > 1.) discard;
       float core = smoothstep(.26, .1, d);
       float halo = pow(1. - d, 3.2);
-      gl_FragColor = vec4((mix(vC, vec3(1.), .42) * core * 3.4 + vC * halo * .8) * vI, 1.);
+      gl_FragColor = vec4((mix(vC, vec3(1.), .42 * (1. - vCandy * .95)) * core * mix(3.4, 2.2, vCandy) + vC * halo * .8) * vI, 1.);
     }`);
   const points = new THREE.Points(g, m);
   points.frustumCulled = false;
@@ -279,8 +282,9 @@ class Swarm {
     this.o = new THREE.Object3D();
     mesh.frustumCulled = false;
   }
-  update(time, morph) {
-    if (morph === 1 && this.last === 1) return;
+  update(time, morph, dance) {
+    if (morph === 1 && this.last === 1 && !dance && !this.danced) return;
+    this.danced = dance > 0;
     this.last = morph;
     const { o } = this;
     this.items.forEach((it, i) => {
@@ -291,8 +295,10 @@ class Swarm {
       const x = lerp(fx, it.home.x, m), z = lerp(fz, it.home.z, m);
       const a = Math.sin(m * Math.PI) * 1.5, ca = Math.cos(a), sa = Math.sin(a);
       o.position.set(ca * x - sa * z, lerp(it.far.y, it.home.y, m), sa * x + ca * z);
-      o.rotation.set(it.rx * m, it.ry + (1 - m) * time * 0.4, it.rz * m);
-      o.scale.setScalar(it.scale * lerp(0.55, 1, m));
+      const beat = dance * Math.abs(Math.sin(time * 5.6 + it.seed * 1.2 + it.home.y * 0.5));
+      o.position.y += beat * 0.24;
+      o.rotation.set(it.rx * m, it.ry + (1 - m) * time * 0.4, it.rz * m + dance * Math.sin(time * 5.6 + it.seed * 6) * 0.35);
+      o.scale.setScalar(it.scale * lerp(0.55, 1, m) * (1 + beat * 0.22));
       o.updateMatrix();
       this.mesh.setMatrixAt(i, o.matrix);
     });
@@ -406,8 +412,8 @@ export function buildTree(U, q) {
 
   return {
     group,
-    update(time, morph, starK) {
-      for (const s of swarms) s.update(time, morph);
+    update(time, morph, starK, dance) {
+      for (const s of swarms) s.update(time, morph, dance);
       core.scale.setScalar(Math.max(morph ** 2.2, 0.001));
       core.visible = morph > 0.3;
       trunk.scale.set(morph, 1, morph).max(new THREE.Vector3(0.001, 0.001, 0.001));

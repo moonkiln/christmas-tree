@@ -22,7 +22,7 @@ export function buildSky(U) {
     uniforms: U, side: THREE.BackSide, depthWrite: false,
     vertexShader: 'varying vec3 vD; void main(){ vD = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }',
     fragmentShader: NOISE + /* glsl */ `
-      uniform float uTime, uLit; varying vec3 vD;
+      uniform float uTime, uLit, uWarm; varying vec3 vD;
       vec3 stars(vec3 d) {
         vec3 c = vec3(0.);
         for (int k = 0; k < 2; k++) {
@@ -48,7 +48,8 @@ export function buildSky(U) {
           float ray = .35 + .65 * pow(noise(az * (34. + fk * 13.) + vec2(uTime * .13, -uTime * .09) + fk * 5.), 1.6);
           float area = smoothstep(.36, .72, noise(az * 1.7 + vec2(uTime * .018, fk * 4.)));
           vec3 tint = mix(vec3(.04, .82, .46), vec3(.52, .16, .85), smoothstep(.0, .26, h + fk * .035));
-          c += tint * body * ray * area * (.6 - fk * .1);
+          tint = mix(tint, mix(vec3(1., .5, .08), vec3(1., .12, .36), smoothstep(.0, .24, h + fk * .035)), uWarm);
+          c += tint * body * ray * mix(area, 1., uWarm * .6) * (.6 - fk * .1) * (1. + uWarm * .5);
         }
         return c;
       }
@@ -134,22 +135,24 @@ export function buildGround(U) {
 
 export function buildSnow(U, count) {
   const pos = [], seed = [];
-  for (let i = 0; i < count; i++) { pos.push((rand() - 0.5) * 56, rand() * 26, (rand() - 0.5) * 56); seed.push(rand(), rand()); }
+  // 前 count 片常驻，其余只在大雪魔法时出现（aSeed.z 是出现的门槛）
+  for (let i = 0; i < count * 6; i++) { pos.push((rand() - 0.5) * 56, rand() * 26, (rand() - 0.5) * 56); seed.push(rand(), rand(), i < count ? -1 : rand() * 0.8); }
   const g = new THREE.BufferGeometry();
   g.setAttribute('position', attr(pos, 3));
-  g.setAttribute('aSeed', attr(seed, 2));
+  g.setAttribute('aSeed', attr(seed, 3));
   const m = new THREE.ShaderMaterial({
     uniforms: U, ...additive,
     vertexShader: /* glsl */ `
-      uniform float uTime, uPR; attribute vec2 aSeed; varying float vA;
+      uniform float uTime, uPR, uStorm, uFall, uWind; attribute vec3 aSeed; varying float vA;
       void main() {
         vec3 p = position;
-        p.y = mod(p.y - uTime * (.55 + aSeed.x * .75), 26.);
+        p.y = mod(p.y - uFall * (.55 + aSeed.x * .75), 26.);
+        p.x = mod(p.x + uWind * (.7 + aSeed.y * .6) + 28., 56.) - 28.;
         p.x += sin(uTime * .5 + aSeed.y * 30.) * .7; p.z += cos(uTime * .4 + aSeed.x * 30.) * .7;
         vec4 mv = modelViewMatrix * vec4(p, 1.);
-        vA = smoothstep(1.5, 6., -mv.z) * smoothstep(0., .8, p.y) * (.3 + .5 * aSeed.y);
+        vA = smoothstep(1.5, 6., -mv.z) * smoothstep(0., .8, p.y) * (.3 + .5 * aSeed.y) * smoothstep(0., .2, uStorm - aSeed.z) * (1. + uStorm * .7);
         gl_Position = projectionMatrix * mv;
-        gl_PointSize = min(uPR * (32. + 62. * aSeed.x * aSeed.x) / -mv.z, 13. * uPR);
+        gl_PointSize = min(uPR * (32. + 62. * aSeed.x * aSeed.x) * (1. + uStorm * .8) / -mv.z, 13. * uPR);
       }`,
     fragmentShader: 'varying float vA; void main(){ float d = length(gl_PointCoord - .5) * 2.; gl_FragColor = vec4(vec3(.72, .84, 1.) * smoothstep(1., .1, d) * vA * .62, 1.); }',
   });
@@ -195,6 +198,33 @@ export function buildComet(U) {
 
 const FIRE = [['#ffcf70', '#ff5a2a'], ['#ff4a4a', '#ffd9a0'], ['#59f0b0', '#e8fff0'], ['#7fb2ff', '#d9a6ff'], ['#fff1cf', '#ffb648'], ['#ff7ac0', '#ffe0a8']];
 
+export const HEART = 3, FLAKE = 4;
+// 平面图案的烟花：心形和雪花
+function flatShapes(trail) {
+  const heart = [], flake = [];
+  for (let i = 0; i < 190; i++) {
+    const t = (i / 190) * Math.PI * 2, k = i % 4 ? 1 : 0.62;
+    heart.push([(16 * Math.sin(t) ** 3 * k) / 15, ((13 * Math.cos(t) - 5 * Math.cos(2 * t) - 2 * Math.cos(3 * t) - Math.cos(4 * t)) * k + 2) / 15]);
+  }
+  for (let arm = 0; arm < 6; arm++) {
+    const a = (arm * Math.PI) / 3 + Math.PI / 6, c = Math.cos(a), s = Math.sin(a);
+    const put = (x, y) => flake.push([c * x - s * y, s * x + c * y]);
+    for (let j = 1; j <= 12; j++) put(j / 11, 0);
+    for (const [at, len] of [[0.42, 0.3], [0.7, 0.26]]) for (const side of [-1, 1]) for (let j = 1; j <= 4; j++) put(at + (len * j * 0.6) / 4, (side * len * j) / 4);
+  }
+  return [heart, flake].map((dots) => {
+    const pos = [], r = [];
+    for (const [x, y] of dots) {
+      const rn = rand();
+      for (let k = 0; k < trail; k++) { pos.push(x, y, 0); r.push(k / (trail - 1), rn); }
+    }
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', attr(pos, 3));
+    g.setAttribute('aR', attr(r, 2));
+    return g;
+  });
+}
+
 export class Fireworks {
   constructor(U, pool) {
     this.U = U; this.live = []; this.group = new THREE.Group(); this.onBurst = () => {};
@@ -215,24 +245,27 @@ export class Fireworks {
       g.setAttribute('aR', attr(r, 2));
       shapes.push(g);
     }
+    shapes.push(...flatShapes(TRAIL));
     this.shapes = shapes;
     this.pool = Array.from({ length: pool }, () => {
-      const u = { uT: { value: 0 }, uO: { value: new THREE.Vector3() }, uFrom: { value: new THREE.Vector3() }, uA: { value: new THREE.Color() }, uB: { value: new THREE.Color() }, uSize: { value: 5 }, uPR: U.uPR };
+      const u = { uT: { value: 0 }, uO: { value: new THREE.Vector3() }, uFrom: { value: new THREE.Vector3() }, uA: { value: new THREE.Color() }, uB: { value: new THREE.Color() }, uSize: { value: 5 }, uYaw: { value: 0 }, uPR: U.uPR };
       const m = new THREE.ShaderMaterial({
         uniforms: u, ...additive,
         vertexShader: /* glsl */ `
-          uniform float uT, uSize, uPR; uniform vec3 uO, uFrom, uA, uB; attribute vec2 aR; varying vec3 vC;
+          uniform float uT, uSize, uPR, uYaw; uniform vec3 uO, uFrom, uA, uB; attribute vec2 aR; varying vec3 vC;
           void main() {
+            float cy = cos(uYaw), sy = sin(uYaw);
+            vec3 dir = vec3(cy * position.x + sy * position.z, position.y, cy * position.z - sy * position.x);
             vec3 p; float i, s = 1.;
             if (uT < 0.) {
               float k = clamp(1. + uT / 1.05 - aR.x * .12 - aR.y * .05, 0., 1.);
               k = 1. - (1. - k) * (1. - k);
-              p = mix(uFrom, uO, k) + position * .1 * aR.x;
+              p = mix(uFrom, uO, k) + dir * .1 * aR.x;
               i = (1. - aR.x) * .06; s = .6;
               vC = vec3(1., .78, .42) * i;
             } else {
               float t = max(uT - aR.x * .2, 0.);
-              p = uO + position * uSize * (1. - exp(-2.3 * t)) ;
+              p = uO + dir * uSize * (1. - exp(-2.3 * t)) ;
               p.y -= .62 * t * t;
               float life = 1.9 + aR.y * 1.0;
               i = pow(1. - aR.x, 1.4) * smoothstep(life, life * .3, uT);
@@ -253,12 +286,13 @@ export class Fireworks {
     });
   }
 
-  launch(target, size = 5 + rand() * 2.5, delay = 0) {
+  launch(target, size = 5 + rand() * 2.5, delay = 0, { shape, colors, yaw = 0 } = {}) {
     const f = this.pool.find((x) => !x.busy);
     if (!f) return;
-    const [a, b] = FIRE[Math.floor(rand() * FIRE.length)];
+    const [a, b] = colors ?? FIRE[Math.floor(rand() * FIRE.length)];
     f.busy = true; f.popped = false; f.t = -1.05 - delay;
-    f.p.geometry = this.shapes[Math.floor(rand() * 3)];
+    f.p.geometry = this.shapes[shape ?? Math.floor(rand() * 3)];
+    f.u.uYaw.value = yaw;
     f.u.uO.value.copy(target);
     f.u.uFrom.value.set(target.x + (rand() - 0.5) * 3, 0, target.z);
     f.u.uA.value.set(a); f.u.uB.value.set(b); f.u.uSize.value = size;
@@ -312,6 +346,14 @@ export class WishText {
     });
     this.points = new THREE.Points(g, m);
     this.points.frustumCulled = false; this.points.visible = false; this.points.renderOrder = 9;
+    // 字后面垫一层柔和的暗影，免得和树上的灯混在一起
+    this.shade = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.ShaderMaterial({
+      uniforms: { uK: { value: 0 } }, transparent: true, depthTest: false, depthWrite: false,
+      vertexShader: 'varying vec2 vUv; void main(){ vUv = uv * 2. - 1.; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }',
+      fragmentShader: 'uniform float uK; varying vec2 vUv; void main(){ float a = smoothstep(1., .45, abs(vUv.y)) * smoothstep(1., .7, abs(vUv.x)); gl_FragColor = vec4(.008, .012, .035, a * uK); }',
+    }));
+    this.shade.renderOrder = 8;
+    this.points.add(this.shade);
   }
 
   show(text, camera) {
@@ -336,6 +378,8 @@ export class WishText {
       pos.setXYZ(i, v.x, v.y, v.z);
     }
     pos.needsUpdate = true;
+    this.shade.position.set(0, vh * 0.04, -dist);
+    this.shade.scale.set(w * 1.35, k * 170 * 2.1, 1);
     this.u.uDot.value = Math.max((innerHeight / vh) * k * 5.5, 2.2);
     this.t = 0; this.arrived = false; this.points.visible = true;
     return true;
@@ -349,6 +393,7 @@ export class WishText {
     camera.worldToLocal(this.u.uStarAt.value.set(0, starY, 0));
     const gather = Math.min(this.t / 1.7, 1), fly = Math.max((this.t - 4.4) / 2, 0);
     this.u.uP.value = gather + Math.min(fly, 1);
+    this.shade.material.uniforms.uK.value = 0.72 * gather * Math.max(1 - fly * 2, 0);
     if (!this.arrived && fly > 0.75) { this.arrived = true; this.onArrive(); }
     if (fly >= 1.05) { this.t = -1; this.points.visible = false; }
   }

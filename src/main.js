@@ -7,6 +7,7 @@ import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { buildTree, STAR_Y, Y0, Y1 } from './tree.js';
 import { buildSky, buildGround, buildSnow, buildComet, Fireworks, WishText } from './world.js';
 import { Gifts } from './gifts.js';
+import { Magic } from './magic.js';
 import { Music } from './music.js';
 
 const $ = (id) => document.getElementById(id);
@@ -31,6 +32,7 @@ renderer.toneMappingExposure = 1.15;
 
 const U = {
   uTime: { value: 0 }, uMorph: { value: 1 }, uLit: { value: 0 }, uPR: { value: 1 }, uStar: { value: 0 },
+  uStorm: { value: 0 }, uFall: { value: 0 }, uWind: { value: 0 }, uCandy: { value: 0 }, uWarm: { value: 0 },
   uFlash: { value: new THREE.Color(0, 0, 0) },
   uWave: { value: Array.from({ length: 6 }, () => new THREE.Vector4(0, -99, 0, 0)) },
 };
@@ -147,6 +149,10 @@ function pulse(note) {
   starPulse = Math.max(starPulse, 0.22 * note.vel);
 }
 
+const magic = new Magic(U, { camera, fireworks, skyPoint, volley, pulse, music, wishText, distance: () => baseDistance });
+scene.add(magic.group);
+let nextRide = Infinity;
+
 // ---- 界面 ----
 const labels = { play: $('play').querySelector('span'), galaxy: $('galaxy').querySelector('span') };
 
@@ -190,7 +196,9 @@ gifts.onOpen = (it) => {
     $('keep').focus({ preventScroll: true });
   }, 1250);
 };
-gifts.onDismiss = () => {
+gifts.onDismiss = (it) => {
+  magic.after(0.75, () => magic.release(it.treat));
+  if (gifts.items.every((x) => x.open)) magic.after(calm ? 4 : 7, () => magic.finale());
   document.body.classList.remove('unwrapping', 'revealed');
   document.querySelector('.controls').inert = false;
   controls.enabled = true;
@@ -269,6 +277,7 @@ renderer.setAnimationLoop((now) => {
       music.shimmer();
       volley(calm ? 2 : small ? 5 : 8);
       nextShow = time + 14;
+      nextRide = calm ? Infinity : time + 32;
       const hint = document.querySelector('.hint');
       setTimeout(() => { if (!gifts.active) hint.classList.add('show'); }, 2500);
       setTimeout(() => document.body.classList.add('ready'), 4000);
@@ -278,6 +287,10 @@ renderer.setAnimationLoop((now) => {
     if (time > nextShow) { if (!calm && !document.hidden) volley(2); nextShow = time + 11 + Math.random() * 8; }
   }
   if (music.audible) for (const n of music.drain()) pulse(n);
+
+  // 圣诞老人偶尔自己路过
+  if (time > nextRide) { if (!document.hidden && !gifts.active) magic.ride(); nextRide = time + 80 + Math.random() * 40; }
+  magic.update(dt, time, camera);
 
   const m = U.uMorph.value;
   if (m !== morphTarget) {
@@ -289,7 +302,7 @@ renderer.setAnimationLoop((now) => {
   const starBase = U.uStar.value;
   scene.environmentIntensity = 0.22 + lit * 0.85;
   for (const l of glowLights) l.intensity = lit * 17;
-  tree.update(time, U.uMorph.value, starBase * (1 + starPulse));
+  tree.update(time, U.uMorph.value, starBase * (1 + starPulse), magic.dance);
   U.uStar.value = starBase * (1 + starPulse);
   if (gifts.active) U.uStar.value *= 1 - 0.9 * gifts.active.s; // 树顶星的光芒不要盖住镜头前的礼物
   fireworks.update(dt);

@@ -25,9 +25,9 @@ function wrapTexture(kind, base, ink) {
   return t;
 }
 
-const mat = (color, o = {}) => new THREE.MeshPhysicalMaterial({ color, roughness: 0.42, clearcoat: 0.5, ...o });
+export const mat = (color, o = {}) => new THREE.MeshPhysicalMaterial({ color, roughness: 0.42, clearcoat: 0.5, ...o });
 
-function part(group, geo, material, x = 0, y = 0, z = 0) {
+export function part(group, geo, material, x = 0, y = 0, z = 0) {
   const m = new THREE.Mesh(geo, material);
   m.position.set(x, y, z);
   group.add(m);
@@ -36,7 +36,7 @@ function part(group, geo, material, x = 0, y = 0, z = 0) {
 const extrude = (shape, depth, bevel) => new THREE.ExtrudeGeometry(shape, { depth, bevelEnabled: true, bevelSize: bevel, bevelThickness: bevel, bevelSegments: 4, curveSegments: 20 }).center();
 
 // 盒子里的小礼物，高度都在 0.9 左右
-const TREATS = {
+export const TREATS = {
   heart(g) {
     const s = new THREE.Shape();
     s.moveTo(0, -0.42);
@@ -179,25 +179,25 @@ class Stage {
         void main() {
           vec2 p = vP - uCenter; float r = length(p) / uHalf.y, a = atan(p.y, p.x);
           float wide = pow(.5 + .5 * sin(a * 9. + uTime * .35), 3.), thin = pow(.5 + .5 * sin(a * 17. - uTime * .27 + 1.3), 6.);
-          float ray = (wide * .55 + thin * .5) * smoothstep(.05, .5, r) * exp(-r * .85);
-          vec3 c = vec3(1., .6, .2) * ray * .5 + vec3(1., .55, .18) * .075 / (r * r + .22);
+          float ray = (wide * .55 + thin * .5) * smoothstep(.03, .3, r) * exp(-r * 2.1);
+          vec3 c = vec3(1., .6, .2) * ray * .55 + vec3(1., .55, .18) * .03 * exp(-r * 1.6) / (r * r + .13);
           float t = max(uT, 0.), on = step(0., uT);
-          float ring = exp(-pow((r - t * 2.6) * 7., 2.)) * exp(-t * 2.2) * on;
+          float ring = exp(-pow((r - t * 1.5) * 9., 2.)) * exp(-t * 3.2) * on;
           float flash = exp(-t * 3.6) * smoothstep(0., .07, t) * on * uFlashK;
-          c = c * uK * (1. + 1.4 * exp(-t * 1.6) * on) + vec3(1., .62, .22) * (ring * .3 + flash * (.14 + .6 * exp(-r * 1.8)));
+          c = c * uK * (1. + 1.4 * exp(-t * 1.6) * on) + vec3(1., .62, .22) * (ring * .26 + flash * .55 * exp(-r * 3.2));
           gl_FragColor = vec4(c, 1.);
         }`,
     }), 0, 0, -DIST - 1.1);
     this.rays.renderOrder = 55;
 
-    const n = 460, geo = new THREE.InstancedBufferGeometry();
+    const n = 260, geo = new THREE.InstancedBufferGeometry();
     geo.setAttribute('position', plane.attributes.position);
     geo.setAttribute('normal', plane.attributes.normal);
     geo.setIndex(plane.index);
     const to = [], seed = [], color = [];
     const colors = ['#ffc24a', '#ffc24a', '#e8b04a', '#d3122c', '#e6cfa0', '#1c9a6c', '#7fb8ff'].map((c) => new THREE.Color(c));
     for (let i = 0; i < n; i++) {
-      to.push((Math.random() * 2 - 1) * 1.15, 0.15 + Math.random() ** 0.7 * 1.9, Math.random() * 2.3);
+      to.push((Math.random() * 2 - 1) * (0.35 + Math.random() * 0.65), 0.1 + Math.random() ** 0.8 * 1.05, Math.random() * 1.1);
       seed.push(Math.random(), Math.random(), Math.random(), Math.random());
       const c = colors[i % colors.length];
       color.push(c.r, c.g, c.b);
@@ -213,12 +213,12 @@ class Stage {
           return mat3(o*a.x*a.x+c, o*a.x*a.y-a.z*s, o*a.z*a.x+a.y*s, o*a.x*a.y+a.z*s, o*a.y*a.y+c, o*a.y*a.z-a.x*s, o*a.z*a.x-a.y*s, o*a.y*a.z+a.x*s, o*a.z*a.z+c); }
         void main() {
           float t = max(uT - aSeed.x * .3, 0.), out1 = 1. - exp(-2.3 * t);
-          vec3 p = vec3(aTo.x * uHalf.x, uMouth + aTo.y * uHalf.y, 0.) * vec3(out1, 1., 1.);
+          vec3 p = vec3(aTo.x * min(uHalf.x * 1.05, uHalf.y * .95) * out1, 0., 0.);
           p.y = uMouth + aTo.y * uHalf.y * out1 - (.5 + aSeed.y * .4) * max(t - .55, 0.) * uHalf.y * .55;
           p.x += sin(t * (1.6 + aSeed.z * 2.) + aSeed.w * 6.3) * .13 * out1;
           p.z = -${DIST.toFixed(1)} + aTo.z * out1;
           mat3 R = turn(aSeed.yzw - .5, t * (3. + aSeed.z * 6.) + aSeed.x * 6.3);
-          vec3 q = R * (position * vec3(.05 + aSeed.y * .035, .085 + aSeed.w * .05, 1.) * clamp(uHalf.x / 1.9, .58, 1.));
+          vec3 q = R * (position * vec3(.05 + aSeed.y * .035, .085 + aSeed.w * .05, 1.) * .62 * smoothstep(5.2, 3.6, t));
           float shine = abs((R * normal).z);
           vC = aColor * (.2 + .6 * pow(shine, 1.5));
           gl_Position = projectionMatrix * modelViewMatrix * vec4(p + q * step(.001, t), 1.);
@@ -232,12 +232,11 @@ class Stage {
     camera.add(this.light); // 常驻，亮度为 0 时不影响画面，避免首次开盒重编译着色器
   }
 
-  // 按屏幕比例摆放：竖屏时盒子整体居中一些，两侧不出界
+  // 礼物停在画面中间，四周留出圣诞树
   layout() {
     const halfH = DIST * Math.tan((this.camera.fov * Math.PI) / 360), halfW = halfH * this.camera.aspect;
-    const tall = halfW < halfH;
-    const scale = Math.min(1.05, (halfW * 2) / 1.9);
-    return { halfW, halfH, scale, rootY: halfH * (tall ? -0.68 : -0.93), prizeY: halfH * (tall ? 0.16 : 0.06) };
+    const scale = Math.min(0.62, (halfW * 2) / 2.8), rootY = -0.5 * halfH;
+    return { halfW, halfH, scale, rootY, prizeY: rootY + scale * 1.85 };
   }
 
   update(s, u, t, L) {
@@ -245,7 +244,7 @@ class Stage {
     this.light.intensity = s * 9;
     if (s <= 0) return;
     const k = ease(s), far = (DIST + 1.3) / DIST;
-    this.dim.material.opacity = 0.84 * k;
+    this.dim.material.opacity = 0.56 * k;
     this.dim.scale.set(L.halfW * 2.1 * far, L.halfH * 2.1 * far, 1);
     this.rays.scale.copy(this.dim.scale);
     this.u.uHalf.value.set(L.halfW, L.halfH);
@@ -253,7 +252,7 @@ class Stage {
     this.u.uMouth.value = L.rootY + L.scale;
     this.u.uK.value = ease(clamp01((u - 0.2) / 0.4)) * k;
     this.u.uT.value = t;
-    this.paper.visible = t > 0 && t < 9 && s > 0.35;
+    this.paper.visible = t > 0 && t < 5.3 && s > 0.35;
   }
 }
 
@@ -354,7 +353,7 @@ export class Gifts {
 
       root.add(box, lid, prize, sparks);
       this.group.add(root);
-      const it = { root, box, lid, prize, beam, beamU, glow, sparks, sparkU, hit, w, h, lh, blessing, side: i % 2 ? 1 : -1, open: false, u: 0, hop: -1, s: 0, home: root.position.clone(), turn: root.quaternion.clone(), yaw: root.rotation.y };
+      const it = { root, box, lid, prize, beam, beamU, glow, sparks, sparkU, hit, w, h, lh, treat, blessing, side: i % 2 ? 1 : -1, open: false, u: 0, hop: -1, s: 0, home: root.position.clone(), turn: root.quaternion.clone(), yaw: root.rotation.y };
       hit.userData.gift = it;
       this.pose(it, 0);
       return it;
@@ -426,7 +425,7 @@ export class Gifts {
       const k = backOut(rise);
       const top = lerp(h + 0.95, L ? (L.prizeY - L.rootY) / L.scale : 0, s);
       it.prize.position.y = h * 0.4 + (top - h * 0.4) * k + Math.sin(time * 1.7) * 0.05 * rise;
-      it.prize.scale.setScalar(Math.max(lerp(1.22, 1.62, s) * k, 0.001));
+      it.prize.scale.setScalar(Math.max(lerp(1.22, 1.5, s) * k, 0.001));
       // 礼物始终正对镜头，只轻轻左右摆
       let toward = camera ? Math.atan2(camera.position.x - it.home.x, camera.position.z - it.home.z) - it.yaw : 0;
       toward = Math.atan2(Math.sin(toward), Math.cos(toward));

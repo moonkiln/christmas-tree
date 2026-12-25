@@ -81,4 +81,9 @@ export class Music {
 
   firework() { if (this.audible && this.fx?.ctx.state === 'running') this.fx.firework(); }
   shimmer() { if (this.audible && this.fx?.ctx.state === 'running') this.fx.shimmer(); }
+  chime(notes, gap) {
+    if (!this.audible || this.fx?.ctx.state !== 'running') return;
+    notes.forEach((midi, i) => this.fx.bell(midi, this.fx.ctx.currentTime + i * gap, 0.1));
+  }
+  jingle() { if (this.audible && this.fx?.ctx.state === 'running') this.fx.sleigh(this.fx.ctx.currentTime, 0.07); }
 }

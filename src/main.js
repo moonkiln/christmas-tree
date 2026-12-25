@@ -116,7 +116,8 @@ addEventListener('resize', resize);
 resize();
 
 // ---- 状态 ----
-let music = null, litAt = null, ignited = false, morphTarget = 1, starPulse = 0, nextShow = Infinity, wave = 0;
+const music = new Music();
+let litAt = null, ignited = false, morphTarget = 1, starPulse = 0, nextShow = Infinity, wave = 0;
 const ease = (k) => k * k * (3 - 2 * k);
 const clamp01 = (k) => Math.min(Math.max(k, 0), 1);
 const ray = new THREE.Raycaster();
@@ -133,8 +134,8 @@ function volley(n) {
     fireworks.launch(skyPoint(side * (0.3 + Math.random() * 0.55), 0.3 + Math.random() * 0.5, baseDistance + 14 + Math.random() * 6), undefined, i * 0.28 + Math.random() * 0.2);
   }
 }
-fireworks.onBurst = () => music?.firework();
-wishText.onArrive = () => { starPulse = 1.6; music?.shimmer(); volley(4); };
+fireworks.onBurst = () => music.firework();
+wishText.onArrive = () => { starPulse = 1.6; music.shimmer(); volley(4); };
 
 function pulse(note) {
   // C4 到 A5 映射到树底至树顶
@@ -151,23 +152,18 @@ $('light').addEventListener('click', () => {
   if (litAt !== null) return;
   litAt = U.uTime.value;
   document.body.classList.remove('waiting');
-  const Ctx = window.AudioContext || window.webkitAudioContext;
-  if (!Ctx) return;
-  const ctx = new Ctx();
-  music = new Music(ctx);
   music.onSong = (s) => { $('song-title').textContent = s.title; $('song-en').textContent = s.en; };
+  // 浏览器没放行声音时，按钮会显示「播放」，不会假装正在播放
   music.onState = showPlaying;
-  music.start(0);
-  // 浏览器没放行声音时，把按钮切成「播放」，不要假装正在播放
-  setTimeout(showPlaying, 1200);
+  music.start();
 });
 
 function showPlaying() {
   document.body.classList.toggle('paused', !music.audible);
   labels.play.textContent = music.audible ? '暂停' : '播放';
 }
-$('play').addEventListener('click', () => music?.setPlaying(!music.audible));
-$('next').addEventListener('click', () => { if (!music) return; if (!music.audible) music.setPlaying(true); music.next(); });
+$('play').addEventListener('click', () => music.setPlaying(!music.audible));
+$('next').addEventListener('click', () => music.next());
 $('fire').addEventListener('click', () => volley(small ? 4 : 6));
 $('galaxy').addEventListener('click', (e) => {
   morphTarget = morphTarget ? 0 : 1;
@@ -223,7 +219,7 @@ renderer.setAnimationLoop((now) => {
     if (!ignited && climb >= 1) {
       ignited = true;
       starPulse = 2.4;
-      music?.shimmer();
+      music.shimmer();
       volley(calm ? 2 : small ? 5 : 8);
       nextShow = time + 14;
       const hint = document.querySelector('.hint');
@@ -233,7 +229,7 @@ renderer.setAnimationLoop((now) => {
     if (ignited) U.uStar.value = Math.min(U.uStar.value + dt * 2.5, 1);
     if (time > nextShow) { if (!calm && !document.hidden) volley(2); nextShow = time + 11 + Math.random() * 8; }
   }
-  if (music?.playing) for (const n of music.drain()) pulse(n);
+  if (music.audible) for (const n of music.drain()) pulse(n);
 
   const m = U.uMorph.value;
   if (m !== morphTarget) {

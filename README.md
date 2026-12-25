@@ -2,7 +2,7 @@
 
 点亮一棵会随颂歌闪烁的三维圣诞树：https://moonkiln.github.io/christmas-tree/
 
-- 音乐由 Web Audio 实时合成，五首曲子都是公版圣诞颂歌
+- 五首曲子都是公版圣诞颂歌，由 `src/synth.js` 合成后渲染成 `music/` 下的音频文件
 - 旋律的音高对应树上的高度，每响一个音，那一圈灯会亮起来
 - 拖动旋转，滚轮或双指缩放，点击夜空放烟花
 
@@ -11,6 +11,7 @@
 ```sh
 npm install
 npm run build            # src/ 打包成 app.js
+npm run render-music     # 改了乐谱或音色后重新渲染 music/（macOS + Chrome）
 python3 -m http.server   # 打开 http://localhost:8000
 ```
 

@@ -3,7 +3,8 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "build": "esbuild src/main.js --bundle --minify --format=esm --target=es2020 --legal-comments=eof --outfile=app.js"
+    "build": "esbuild src/main.js --bundle --minify --format=esm --target=es2020 --legal-comments=eof --outfile=app.js && node tools/stamp.mjs",
+    "render-music": "node tools/render-music.mjs"
   },
   "devDependencies": {
     "esbuild": "^0.25.0",

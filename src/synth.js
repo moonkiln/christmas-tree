@@ -1,0 +1,265 @@
+// 五首公版圣诞颂歌的乐谱、编曲和合成器。
+// tools/render-music.mjs 用它离线渲染出 music/*.m4a；网页里只用它发烟花等音效。
+// 记谱：音名+八度:拍数，R 为休止；和弦：和弦名:拍数，- 为无和弦。
+
+const TANNENBAUM_A = 'F4:.75 F4:.25 F4:1 G4:1 A4:.75 A4:.25 A4:1.5 A4:.5 G4:.5 A4:.5 Bb4:1 E4:1 G4:1 F4:1';
+const TANNENBAUM_AC = 'F:3 F:3 Gm:2 C7:1 C7:1 F:1';
+const JINGLE_A = 'E5:1 E5:1 E5:2 E5:1 E5:1 E5:2 E5:1 G5:1 C5:1.5 D5:.5 E5:4 F5:1 F5:1 F5:1.5 F5:.5 F5:1 E5:1 E5:1 E5:.5 E5:.5';
+const DECK_A = 'D5:1.5 C5:.5 B4:1 A4:1 G4:1 A4:1 B4:1 G4:1 A4:.5 B4:.5 C5:.5 A4:.5 B4:1.5 A4:.5 G4:1 F#4:1 G4:2';
+const DECK_AC = 'G:4 G:4 D:2 G:2 G:1 D:1 G:2';
+
+export const SONGS = [
+  {
+    file: 'o-tannenbaum', title: '圣诞树', en: 'O Tannenbaum', bpm: 92, meter: 3, pickup: 1, bells: false,
+    melody: 'C4:1 ' + TANNENBAUM_A + ' C4:1 ' + TANNENBAUM_A + ' R:.5 C5:.5 ' +
+      'C5:.5 A4:.5 D5:1.5 C5:.5 C5:.5 Bb4:.5 Bb4:1.5 Bb4:.5 Bb4:.5 G4:.5 C5:1.5 Bb4:.5 Bb4:.5 A4:.5 A4:1 C4:1 ' +
+      TANNENBAUM_A,
+    chords: '-:1 ' + TANNENBAUM_AC + ' F:1 ' + TANNENBAUM_AC + ' F:1 F:3 Gm:3 C7:3 F:3 ' + TANNENBAUM_AC,
+  },
+  {
+    file: 'jingle-bells', title: '铃儿响叮当', en: 'Jingle Bells', bpm: 176, meter: 4, pickup: 0, bells: true,
+    melody: 'G4:1 E5:1 D5:1 C5:1 G4:3 G4:.5 G4:.5 G4:1 E5:1 D5:1 C5:1 A4:4 A4:1 F5:1 E5:1 D5:1 B4:4 G5:1 G5:1 F5:1 D5:1 E5:4 ' +
+      'G4:1 E5:1 D5:1 C5:1 G4:4 G4:1 E5:1 D5:1 C5:1 A4:3 A4:1 A4:1 F5:1 E5:1 D5:1 G5:1 G5:1 G5:1 G5:1 A5:1 G5:1 F5:1 D5:1 C5:2 G5:2 ' +
+      JINGLE_A + ' E5:1 D5:1 D5:1 E5:1 D5:2 G5:2 ' + JINGLE_A + ' G5:1 G5:1 F5:1 D5:1 C5:4',
+    chords: 'C:4 C:4 C:4 F:4 F:4 G:4 G7:4 C:4 C:4 C:4 C:4 F:4 F:4 G:4 G7:4 C:4 ' +
+      'C:4 C:4 C:4 C:4 F:4 C:4 D7:4 G:4 C:4 C:4 C:4 C:4 F:4 C:4 G7:4 C:4',
+  },
+  {
+    file: 'silent-night', title: '平安夜', en: 'Silent Night', bpm: 84, meter: 3, pickup: 0, bells: false,
+    melody: 'G4:1.5 A4:.5 G4:1 E4:3 G4:1.5 A4:.5 G4:1 E4:3 D5:2 D5:1 B4:3 C5:2 C5:1 G4:3 ' +
+      'A4:2 A4:1 C5:1.5 B4:.5 A4:1 G4:1.5 A4:.5 G4:1 E4:3 A4:2 A4:1 C5:1.5 B4:.5 A4:1 G4:1.5 A4:.5 G4:1 E4:3 ' +
+      'D5:2 D5:1 F5:1.5 D5:.5 B4:1 C5:3 E5:3 C5:1.5 G4:.5 E4:1 G4:1.5 F4:.5 D4:1 C4:6',
+    chords: 'C:12 G7:6 C:6 F:6 C:6 F:6 C:6 G7:6 C:6 C:3 G7:3 C:6',
+  },
+  {
+    file: 'we-wish-you', title: '祝你圣诞快乐', en: 'We Wish You a Merry Christmas', bpm: 152, meter: 3, pickup: 1, bells: true,
+    melody: 'D4:1 G4:1 G4:.5 A4:.5 G4:.5 F#4:.5 E4:1 E4:1 E4:1 A4:1 A4:.5 B4:.5 A4:.5 G4:.5 F#4:1 D4:1 D4:1 ' +
+      'B4:1 B4:.5 C5:.5 B4:.5 A4:.5 G4:1 E4:1 D4:.5 D4:.5 E4:1 A4:1 F#4:1 G4:2 D4:1 ' +
+      'G4:1 G4:1 G4:1 F#4:2 F#4:1 G4:1 F#4:1 E4:1 D4:2 A4:1 B4:1 A4:1 G4:1 D5:1 D4:1 D4:.5 D4:.5 E4:1 A4:1 F#4:1 G4:2',
+    chords: '-:1 G:3 C:3 A7:3 D:3 G:3 Em:3 C:1 D7:2 G:3 G:3 D:3 A7:3 D:3 G:3 G:3 C:1 D7:2 G:2',
+  },
+  {
+    file: 'deck-the-halls', title: '装点厅堂', en: 'Deck the Halls', bpm: 144, meter: 4, pickup: 0, bells: true,
+    melody: DECK_A + ' ' + DECK_A + ' A4:1.5 B4:.5 C5:1 A4:1 B4:1.5 C5:.5 D5:1 A4:1 B4:.5 C#5:.5 D5:1 E5:.5 F#5:.5 G5:1 F#5:1 E5:1 D5:2 ' +
+      'D5:1.5 C5:.5 B4:1 A4:1 G4:1 A4:1 B4:1 G4:1 E5:.5 E5:.5 E5:.5 E5:.5 D5:1.5 C5:.5 B4:1 A4:1 G4:2',
+    chords: DECK_AC + ' ' + DECK_AC + ' D:4 G:3 D:1 Bm:2 Em:2 D:1 A7:1 D:2 G:4 G:4 C:2 G:2 G:1 D7:1 G:2',
+  },
+];
+
+const STEP = { C: 0, D: 2, E: 4, F: 5, G: 7, A: 9, B: 11 };
+const pitchClass = (n, acc) => STEP[n] + (acc === '#' ? 1 : acc === 'b' ? -1 : 0);
+const freq = (m) => 440 * 2 ** ((m - 69) / 12);
+
+export function parseMelody(src) {
+  let t = 0;
+  const notes = [];
+  for (const token of src.trim().split(/\s+/)) {
+    const m = /^(?:([A-G])([#b]?)(\d)|R):([\d.]+)$/.exec(token);
+    if (!m) throw new Error('bad note ' + token);
+    const beats = +m[4];
+    if (m[1]) notes.push({ t, beats, midi: 12 * (+m[3] + 1) + pitchClass(m[1], m[2]) });
+    t += beats;
+  }
+  return { notes, beats: t };
+}
+
+export function parseChords(src) {
+  let t = 0;
+  const chords = [];
+  for (const token of src.trim().split(/\s+/)) {
+    const m = /^(?:([A-G])([#b]?)(m?)(7?)|-):([\d.]+)$/.exec(token);
+    if (!m) throw new Error('bad chord ' + token);
+    const beats = +m[5];
+    if (m[1]) {
+      const tones = [0, m[3] ? 3 : 4, 7];
+      if (m[4]) tones.push(10);
+      chords.push({ t, beats, root: pitchClass(m[1], m[2]), tones });
+    }
+    t += beats;
+  }
+  return { chords, beats: t };
+}
+
+// 把和弦音收拢到指定音区附近，让声部连接平顺
+const voice = (chord, low) => chord.tones
+  .map((x) => { let n = chord.root + x; while (n < low) n += 12; while (n >= low + 12) n -= 12; return n; })
+  .sort((a, b) => a - b);
+
+export function arrange(song) {
+  const { notes, beats } = parseMelody(song.melody);
+  const { chords } = parseChords(song.chords);
+  const events = [];
+  const gap = song.meter + (song.meter - ((beats - song.pickup) % song.meter)) % song.meter - song.pickup;
+  const passLength = beats + Math.max(gap, 0);
+  for (let pass = 0; pass < 2; pass++) {
+    const off = pass * passLength;
+    for (const n of notes) {
+      const strong = (n.t - song.pickup) % song.meter === 0;
+      events.push({ t: off + n.t, type: 'lead', midi: n.midi + 12, beats: n.beats, vel: strong ? 1 : 0.8 });
+      if (pass) events.push({ t: off + n.t, type: 'warm', midi: n.midi, beats: n.beats, vel: 0.8 });
+    }
+    for (const c of chords) {
+      const tones = voice(c, 55);
+      events.push({ t: off + c.t, type: 'bass', midi: 36 + ((c.root + 12) % 12), beats: c.beats, vel: 1 });
+      events.push({ t: off + c.t, type: 'pad', tones, beats: c.beats, vel: pass ? 1 : 0.55 });
+      const step = song.bpm > 130 ? 1 : 0.5;
+      for (let i = 0, b = 0; b < c.beats; b += step, i++) {
+        const order = [0, 1, 2, 1];
+        const midi = tones[order[i % 4] % tones.length] + (i % 8 > 3 ? 12 : 0);
+        events.push({ t: off + c.t + b, type: 'harp', midi, beats: step, vel: i % 2 ? 0.55 : 0.8 });
+      }
+    }
+    if (song.bells) {
+      for (let b = 0; b < beats - song.pickup; b += 0.5) {
+        events.push({ t: off + song.pickup + b, type: 'sleigh', vel: b % 1 ? 0.4 : 0.9 });
+      }
+    }
+  }
+  events.sort((a, b) => a.t - b.t);
+  return { events, beats: passLength * 2 };
+}
+
+function impulse(ctx, seconds) {
+  const len = Math.floor(ctx.sampleRate * seconds);
+  const buffer = ctx.createBuffer(2, len, ctx.sampleRate);
+  for (let ch = 0; ch < 2; ch++) {
+    const d = buffer.getChannelData(ch);
+    let lp = 0;
+    for (let i = 0; i < len; i++) {
+      const k = i / len;
+      lp += ((Math.random() * 2 - 1) - lp) * (0.75 - 0.6 * k);
+      d[i] = lp * (1 - k) ** 3.2;
+    }
+  }
+  return buffer;
+}
+
+export const LEAD_IN = 0.12;
+
+export class Synth {
+  constructor(ctx) {
+    this.ctx = ctx;
+    this.master = ctx.createGain();
+    this.master.gain.value = 0.8;
+    const limiter = ctx.createDynamicsCompressor();
+    limiter.threshold.value = -14;
+    limiter.ratio.value = 5;
+    limiter.attack.value = 0.004;
+    limiter.release.value = 0.22;
+    this.master.connect(limiter).connect(ctx.destination);
+
+    this.reverb = ctx.createConvolver();
+    this.reverb.buffer = impulse(ctx, 3.4);
+    const wet = ctx.createGain();
+    wet.gain.value = 0.5;
+    this.reverb.connect(wet).connect(this.master);
+
+    this.bus = ctx.createGain();
+    this.bus.connect(this.master);
+    this.bus.connect(this.reverb);
+
+    this.noise = ctx.createBuffer(1, ctx.sampleRate, ctx.sampleRate);
+    const d = this.noise.getChannelData(0);
+    for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
+  }
+
+  perform(song) {
+    const spb = 60 / song.bpm;
+    for (const e of arrange(song).events) this.play(e, LEAD_IN + e.t * spb, spb);
+  }
+
+  play(e, at, spb) {
+    if (e.type === 'lead') this.bell(e.midi, at, 0.2 * e.vel);
+    else if (e.type === 'warm') this.string([e.midi], at, e.beats * spb, 0.05 * e.vel, 2400, 0.05);
+    else if (e.type === 'pad') this.string(e.tones, at, e.beats * spb, 0.03 * e.vel, 1000, 0.3);
+    else if (e.type === 'harp') this.pluck(e.midi, at, 0.075 * e.vel);
+    else if (e.type === 'bass') this.bass(e.midi, at, e.beats * spb);
+    else if (e.type === 'sleigh') this.sleigh(at, 0.035 * e.vel);
+  }
+
+  tone(type, f, at, peak, attack, decay, dest) {
+    const o = this.ctx.createOscillator();
+    const g = this.ctx.createGain();
+    o.type = type;
+    o.frequency.value = f;
+    g.gain.setValueAtTime(0.0001, at);
+    g.gain.exponentialRampToValueAtTime(Math.max(peak, 0.0002), at + attack);
+    g.gain.exponentialRampToValueAtTime(0.0001, at + attack + decay);
+    o.connect(g).connect(dest);
+    o.start(at);
+    o.stop(at + attack + decay + 0.05);
+  }
+
+  bell(midi, at, vel) {
+    const f = freq(midi);
+    for (const [ratio, amp, decay] of [[1, 1, 1.9], [2, 0.32, 1.1], [3.01, 0.16, 0.5], [5.42, 0.07, 0.2]]) {
+      if (f * ratio < 14000) this.tone('sine', f * ratio, at, vel * amp, 0.004, decay, this.bus);
+    }
+  }
+
+  pluck(midi, at, vel) {
+    this.tone('triangle', freq(midi), at, vel, 0.006, 0.9, this.bus);
+    this.tone('sine', freq(midi) * 2, at, vel * 0.3, 0.004, 0.4, this.bus);
+  }
+
+  bass(midi, at, dur) {
+    this.tone('sine', freq(midi), at, 0.16, 0.02, Math.min(dur * 1.1, 2.6), this.bus);
+    this.tone('triangle', freq(midi + 12), at, 0.05, 0.02, Math.min(dur, 1.6), this.bus);
+  }
+
+  string(tones, at, dur, vel, cutoff, attack) {
+    const { ctx } = this;
+    const filter = ctx.createBiquadFilter();
+    filter.type = 'lowpass';
+    filter.frequency.value = cutoff;
+    const g = ctx.createGain();
+    const hold = Math.max(at + dur, at + attack);
+    g.gain.setValueAtTime(0, at);
+    g.gain.linearRampToValueAtTime(vel, at + attack);
+    g.gain.setValueAtTime(vel, hold);
+    g.gain.linearRampToValueAtTime(0, hold + 0.35);
+    filter.connect(g).connect(this.bus);
+    for (const m of tones) {
+      for (const cents of [-7, 7]) {
+        const o = ctx.createOscillator();
+        o.type = 'sawtooth';
+        o.frequency.value = freq(m);
+        o.detune.value = cents;
+        o.connect(filter);
+        o.start(at);
+        o.stop(hold + 0.4);
+      }
+    }
+  }
+
+  burst(at, dur, type, from, to, peak, dest) {
+    const { ctx } = this;
+    const src = ctx.createBufferSource();
+    src.buffer = this.noise;
+    src.loop = true;
+    const filter = ctx.createBiquadFilter();
+    filter.type = type;
+    filter.frequency.setValueAtTime(from, at);
+    filter.frequency.exponentialRampToValueAtTime(to, at + dur);
+    const g = ctx.createGain();
+    g.gain.setValueAtTime(peak, at);
+    g.gain.exponentialRampToValueAtTime(0.0001, at + dur);
+    src.connect(filter).connect(g).connect(dest);
+    src.start(at, Math.random() * 0.8);
+    src.stop(at + dur + 0.02);
+  }
+
+  sleigh(at, vel) { this.burst(at, 0.09, 'highpass', 7200, 6400, vel, this.bus); }
+
+  firework() {
+    const at = this.ctx.currentTime;
+    this.burst(at, 0.9, 'lowpass', 420, 60, 0.32, this.master);
+    for (let i = 0; i < 7; i++) this.burst(at + 0.35 + Math.random() * 0.9, 0.04, 'highpass', 3000, 2500, 0.02, this.reverb);
+  }
+
+  // 点亮树顶星时的一串上行琶音
+  shimmer() {
+    const at = this.ctx.currentTime;
+    [72, 77, 81, 84, 89, 93, 96].forEach((m, i) => this.bell(m, at + i * 0.07, 0.07));
+  }
+}

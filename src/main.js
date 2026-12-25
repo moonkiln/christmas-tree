@@ -147,7 +147,7 @@ function pulse(note) {
 // ---- 界面 ----
 const labels = { play: $('play').querySelector('span'), galaxy: $('galaxy').querySelector('span') };
 
-$('light').addEventListener('click', async () => {
+$('light').addEventListener('click', () => {
   if (litAt !== null) return;
   litAt = U.uTime.value;
   document.body.classList.remove('waiting');
@@ -156,18 +156,18 @@ $('light').addEventListener('click', async () => {
   const ctx = new Ctx();
   music = new Music(ctx);
   music.onSong = (s) => { $('song-title').textContent = s.title; $('song-en').textContent = s.en; };
-  await ctx.resume();
+  music.onState = showPlaying;
   music.start(0);
+  // 浏览器没放行声音时，把按钮切成「播放」，不要假装正在播放
+  setTimeout(showPlaying, 1200);
 });
 
-$('play').addEventListener('click', async () => {
-  if (!music) return;
-  const on = !music.playing;
-  await music.setPlaying(on);
-  document.body.classList.toggle('paused', !on);
-  labels.play.textContent = on ? '暂停' : '播放';
-});
-$('next').addEventListener('click', () => { if (!music) return; if (!music.playing) $('play').click(); music.next(); });
+function showPlaying() {
+  document.body.classList.toggle('paused', !music.audible);
+  labels.play.textContent = music.audible ? '暂停' : '播放';
+}
+$('play').addEventListener('click', () => music?.setPlaying(!music.audible));
+$('next').addEventListener('click', () => { if (!music) return; if (!music.audible) music.setPlaying(true); music.next(); });
 $('fire').addEventListener('click', () => volley(small ? 4 : 6));
 $('galaxy').addEventListener('click', (e) => {
   morphTarget = morphTarget ? 0 : 1;

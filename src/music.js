@@ -133,6 +133,24 @@ function impulse(ctx, seconds) {
   return buffer;
 }
 
+// iPhone 的静音开关会静掉 Web Audio，但不影响媒体播放。
+// 新系统直接声明为媒体播放；旧系统循环播放一段无声音频，把页面切到媒体声道。
+function silentLoop() {
+  const rate = 8000, n = rate, buf = new ArrayBuffer(44 + n), v = new DataView(buf);
+  const text = (at, s) => { for (let i = 0; i < s.length; i++) v.setUint8(at + i, s.charCodeAt(i)); };
+  text(0, 'RIFF'); v.setUint32(4, 36 + n, true); text(8, 'WAVEfmt ');
+  v.setUint32(16, 16, true); v.setUint16(20, 1, true); v.setUint16(22, 1, true);
+  v.setUint32(24, rate, true); v.setUint32(28, rate, true); v.setUint16(32, 1, true); v.setUint16(34, 8, true);
+  text(36, 'data'); v.setUint32(40, n, true);
+  new Uint8Array(buf, 44).fill(128);
+  const a = document.createElement('audio');
+  a.src = URL.createObjectURL(new Blob([buf], { type: 'audio/wav' }));
+  a.loop = true;
+  a.setAttribute('playsinline', '');
+  a.setAttribute('x-webkit-airplay', 'deny');
+  return a;
+}
+
 export class Music {
   constructor(ctx) {
     this.ctx = ctx;
@@ -160,11 +178,37 @@ export class Music {
     const d = this.noise.getChannelData(0);
     for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
 
-    document.addEventListener('visibilitychange', () => this.tick());
+    this.onState = () => {};
+    ctx.addEventListener('statechange', () => this.onState());
+
+    if (navigator.audioSession) navigator.audioSession.type = 'playback';
+    else if (matchMedia('(pointer: coarse)').matches) this.channel = silentLoop();
+
+    // 来电、切后台等会打断音频；回到页面或再次触摸时接着放
+    // （播放按钮自己会处理，这里跳过，免得刚恢复又被它暂停）
+    const wake = (e) => {
+      if (!e?.target.closest?.('#play') && this.playing && ctx.state !== 'running') this.unlock();
+    };
+    for (const type of ['touchend', 'click', 'keydown']) document.addEventListener(type, wake, true);
+    const phone = matchMedia('(pointer: coarse)').matches;
+    document.addEventListener('visibilitychange', () => {
+      if (!document.hidden) wake();
+      else if (phone && this.playing) { this.channel?.pause(); ctx.suspend().catch(() => {}); }
+      this.tick();
+    });
+  }
+
+  get audible() { return this.playing && this.ctx.state === 'running'; }
+
+  // 必须在用户手势里同步调用；不等待结果，个别手机浏览器的 resume() 会一直不返回
+  unlock() {
+    this.channel?.play().catch(() => {});
+    this.ctx.resume().catch(() => {});
   }
 
   start(index = 0) {
     this.playing = true;
+    this.unlock();
     this.load(index, 0.15);
     this.timer = setInterval(() => this.tick(), 90);
   }
@@ -192,9 +236,10 @@ export class Music {
 
   next() { this.load(this.index + 1, 0.5); }
 
-  async setPlaying(on) {
+  setPlaying(on) {
     this.playing = on;
-    await (on ? this.ctx.resume() : this.ctx.suspend());
+    if (on) this.unlock();
+    else { this.channel?.pause(); this.ctx.suspend().catch(() => {}); }
   }
 
   tick() {

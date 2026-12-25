@@ -98,7 +98,7 @@ export function buildGround(U) {
   const g = new THREE.CircleGeometry(110, 96);
   g.rotateX(-Math.PI / 2);
   const m = new THREE.ShaderMaterial({
-    uniforms: U,
+    uniforms: U, depthWrite: false,
     vertexShader: 'varying vec3 vP; void main(){ vP = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }',
     fragmentShader: COMMON.replace(/vec3 place[\s\S]*?return p;\n}/, '') + NOISE + /* glsl */ `
       uniform vec3 uFlash; varying vec3 vP;
@@ -126,7 +126,10 @@ export function buildGround(U) {
         gl_FragColor = vec4(col, 1.);
       }`,
   });
-  return new THREE.Mesh(g, m);
+  // 只当背景画，不写深度：全屏开盒时近处的雪地才不会挡在暗幕前
+  const ground = new THREE.Mesh(g, m);
+  ground.renderOrder = -0.5;
+  return ground;
 }
 
 export function buildSnow(U, count) {

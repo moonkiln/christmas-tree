@@ -46,7 +46,7 @@ controls.autoRotate = !calm;
 controls.autoRotateSpeed = 0.45;
 controls.maxPolarAngle = Math.PI * 0.545;
 controls.minPolarAngle = Math.PI * 0.2;
-controls.minDistance = 11;
+controls.minDistance = 13;
 
 // 金属彩球需要有东西可反射：用一圈暖光与冷光小灯烘一张环境图
 {
@@ -80,7 +80,7 @@ const glowLights = [0, 1, 2].map((i) => {
 });
 
 const tree = buildTree(U, quality);
-const gifts = new Gifts(U);
+const gifts = new Gifts(U, camera, calm);
 const fireworks = new Fireworks(U, quality.fire);
 const comet = buildComet(U);
 const wishText = new WishText(U, quality.text);
@@ -169,25 +169,35 @@ $('next').addEventListener('click', () => music.next());
 $('fire').addEventListener('click', () => volley(small ? 4 : 6));
 $('gift').addEventListener('click', () => { if (ignited) gifts.openNext(camera); });
 
-// 祝福语跟着打开的礼物走
+// 开盒时整个屏幕让给礼物
 const blessing = document.querySelector('.blessing');
-let told = null, toldUntil = 0;
-gifts.onOpen = (it) => {
-  told = it;
-  toldUntil = U.uTime.value + 7.5;
-  setTimeout(() => { if (told === it) blessing.textContent = it.blessing; }, 700);
-  setTimeout(() => { if (it.open) music.shimmer(); }, 420);
+let returnFocus = null;
+gifts.onPresent = () => {
+  returnFocus = document.activeElement;
+  form.hidden = true;
+  $('wish').setAttribute('aria-expanded', 'false');
+  blessing.textContent = '';
+  document.querySelector('.hint').classList.remove('show');
+  document.querySelector('.controls').inert = true;
+  document.body.classList.add('unwrapping');
+  controls.enabled = false;
 };
-const spot = new THREE.Vector3();
-function placeBlessing(time) {
-  const show = told && told.open && told.u > 0.55 && time < toldUntil && gifts.facing(told, camera) > -0.1;
-  blessing.classList.toggle('show', Boolean(show));
-  if (!show) return;
-  gifts.labelPoint(told, spot).project(camera);
-  const half = blessing.offsetWidth / 2 + 12;
-  const x = Math.min(Math.max((spot.x * 0.5 + 0.5) * innerWidth, half), innerWidth - half);
-  blessing.style.transform = `translate(${x}px, ${(0.5 - spot.y * 0.5) * innerHeight}px) translate(-50%, -100%)`;
-}
+gifts.onOpen = (it) => {
+  setTimeout(() => music.shimmer(), 380);
+  setTimeout(() => {
+    blessing.textContent = it.blessing;
+    document.body.classList.add('revealed');
+    $('keep').focus({ preventScroll: true });
+  }, 1250);
+};
+gifts.onDismiss = () => {
+  document.body.classList.remove('unwrapping', 'revealed');
+  document.querySelector('.controls').inert = false;
+  controls.enabled = true;
+  if (returnFocus === $('gift')) returnFocus.focus({ preventScroll: true });
+};
+$('keep').addEventListener('click', () => gifts.dismiss());
+addEventListener('keydown', (e) => { if (e.key === 'Escape') gifts.dismiss(); });
 $('galaxy').addEventListener('click', (e) => {
   morphTarget = morphTarget ? 0 : 1;
   e.currentTarget.setAttribute('aria-pressed', String(!morphTarget));
@@ -217,12 +227,14 @@ function giftAt(x, y) {
 }
 canvas.addEventListener('pointermove', (e) => {
   if (e.pointerType !== 'mouse' || e.buttons || !ignited) return;
+  if (gifts.active) { canvas.style.cursor = 'pointer'; return; }
   canvas.style.cursor = giftAt((e.clientX / innerWidth) * 2 - 1, 1 - (e.clientY / innerHeight) * 2) ? 'pointer' : '';
 });
 let down = null;
 canvas.addEventListener('pointerdown', (e) => { down = { x: e.clientX, y: e.clientY, t: performance.now() }; });
 canvas.addEventListener('pointerup', (e) => {
   if (!down || !ignited) return;
+  if (gifts.active) { gifts.dismiss(); down = null; return; }
   if (Math.hypot(e.clientX - down.x, e.clientY - down.y) < 7 && performance.now() - down.t < 400) {
     const x = (e.clientX / innerWidth) * 2 - 1, y = 1 - (e.clientY / innerHeight) * 2;
     const gift = giftAt(x, y);
@@ -258,7 +270,8 @@ renderer.setAnimationLoop((now) => {
       volley(calm ? 2 : small ? 5 : 8);
       nextShow = time + 14;
       const hint = document.querySelector('.hint');
-      setTimeout(() => hint.classList.add('show'), 2500);
+      setTimeout(() => { if (!gifts.active) hint.classList.add('show'); }, 2500);
+      setTimeout(() => document.body.classList.add('ready'), 4000);
       setTimeout(() => hint.classList.remove('show'), 9500);
     }
     if (ignited) U.uStar.value = Math.min(U.uStar.value + dt * 2.5, 1);
@@ -278,11 +291,11 @@ renderer.setAnimationLoop((now) => {
   for (const l of glowLights) l.intensity = lit * 17;
   tree.update(time, U.uMorph.value, starBase * (1 + starPulse));
   U.uStar.value = starBase * (1 + starPulse);
-  gifts.update(dt, time, camera, ignited);
-  placeBlessing(time);
+  if (gifts.active) U.uStar.value *= 1 - 0.9 * gifts.active.s; // 树顶星的光芒不要盖住镜头前的礼物
   fireworks.update(dt);
   wishText.update(dt, camera, 6 + (STAR_Y - 6) * ease(U.uMorph.value));
   controls.update();
+  gifts.update(dt, time, camera, ignited);
   composer.render(dt);
   U.uStar.value = starBase;
 

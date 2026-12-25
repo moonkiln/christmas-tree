@@ -4,6 +4,7 @@ import { caneGeometry } from './tree.js';
 const TAU = Math.PI * 2;
 const clamp01 = (k) => Math.min(Math.max(k, 0), 1);
 const ease = (k) => k * k * (3 - 2 * k);
+const lerp = (a, b, k) => a + (b - a) * k;
 const backOut = (k) => 1 + 2.70158 * (k - 1) ** 3 + 1.70158 * (k - 1) ** 2;
 
 function wrapTexture(kind, base, ink) {
@@ -155,11 +156,123 @@ function confettiGeometry(n) {
   return g;
 }
 
+const DIST = 5; // 全屏展示时礼物离镜头的距离
+
+// 全屏开盒的舞台：压暗背景、放射光芒、洒满屏幕的彩纸，全部挂在相机上
+class Stage {
+  constructor(U, camera) {
+    this.camera = camera;
+    this.group = new THREE.Group();
+    this.group.visible = false;
+    camera.add(this.group);
+    const plane = new THREE.PlaneGeometry(1, 1);
+
+    this.dim = part(this.group, plane, new THREE.MeshBasicMaterial({ color: '#02040d', transparent: true, opacity: 0, depthWrite: false }), 0, 0, -DIST - 1.3);
+    this.dim.renderOrder = 50;
+
+    this.u = { uTime: U.uTime, uK: { value: 0 }, uT: { value: -1 }, uCenter: { value: new THREE.Vector2() }, uHalf: { value: new THREE.Vector2(1, 1) }, uMouth: { value: 0 }, uFlashK: { value: 1 } };
+    this.rays = part(this.group, plane, new THREE.ShaderMaterial({
+      uniforms: this.u, ...ADD,
+      vertexShader: 'varying vec2 vP; uniform vec2 uHalf; void main(){ vP = position.xy * 2. * uHalf; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }',
+      fragmentShader: /* glsl */ `
+        uniform float uTime, uK, uT, uFlashK; uniform vec2 uCenter, uHalf; varying vec2 vP;
+        void main() {
+          vec2 p = vP - uCenter; float r = length(p) / uHalf.y, a = atan(p.y, p.x);
+          float wide = pow(.5 + .5 * sin(a * 9. + uTime * .35), 3.), thin = pow(.5 + .5 * sin(a * 17. - uTime * .27 + 1.3), 6.);
+          float ray = (wide * .55 + thin * .5) * smoothstep(.05, .5, r) * exp(-r * .85);
+          vec3 c = vec3(1., .6, .2) * ray * .5 + vec3(1., .55, .18) * .075 / (r * r + .22);
+          float t = max(uT, 0.), on = step(0., uT);
+          float ring = exp(-pow((r - t * 2.6) * 7., 2.)) * exp(-t * 2.2) * on;
+          float flash = exp(-t * 3.6) * smoothstep(0., .07, t) * on * uFlashK;
+          c = c * uK * (1. + 1.4 * exp(-t * 1.6) * on) + vec3(1., .62, .22) * (ring * .3 + flash * (.14 + .6 * exp(-r * 1.8)));
+          gl_FragColor = vec4(c, 1.);
+        }`,
+    }), 0, 0, -DIST - 1.1);
+    this.rays.renderOrder = 55;
+
+    const n = 460, geo = new THREE.InstancedBufferGeometry();
+    geo.setAttribute('position', plane.attributes.position);
+    geo.setAttribute('normal', plane.attributes.normal);
+    geo.setIndex(plane.index);
+    const to = [], seed = [], color = [];
+    const colors = ['#ffc24a', '#ffc24a', '#e8b04a', '#d3122c', '#e6cfa0', '#1c9a6c', '#7fb8ff'].map((c) => new THREE.Color(c));
+    for (let i = 0; i < n; i++) {
+      to.push((Math.random() * 2 - 1) * 1.15, 0.15 + Math.random() ** 0.7 * 1.9, Math.random() * 2.3);
+      seed.push(Math.random(), Math.random(), Math.random(), Math.random());
+      const c = colors[i % colors.length];
+      color.push(c.r, c.g, c.b);
+    }
+    geo.setAttribute('aTo', new THREE.InstancedBufferAttribute(new Float32Array(to), 3));
+    geo.setAttribute('aSeed', new THREE.InstancedBufferAttribute(new Float32Array(seed), 4));
+    geo.setAttribute('aColor', new THREE.InstancedBufferAttribute(new Float32Array(color), 3));
+    this.paper = part(this.group, geo, new THREE.ShaderMaterial({
+      uniforms: this.u, side: THREE.DoubleSide,
+      vertexShader: /* glsl */ `
+        uniform float uT, uMouth; uniform vec2 uHalf; attribute vec3 aTo, aColor; attribute vec4 aSeed; varying vec3 vC;
+        mat3 turn(vec3 a, float g) { a = normalize(a); float s = sin(g), c = cos(g), o = 1. - c;
+          return mat3(o*a.x*a.x+c, o*a.x*a.y-a.z*s, o*a.z*a.x+a.y*s, o*a.x*a.y+a.z*s, o*a.y*a.y+c, o*a.y*a.z-a.x*s, o*a.z*a.x-a.y*s, o*a.y*a.z+a.x*s, o*a.z*a.z+c); }
+        void main() {
+          float t = max(uT - aSeed.x * .3, 0.), out1 = 1. - exp(-2.3 * t);
+          vec3 p = vec3(aTo.x * uHalf.x, uMouth + aTo.y * uHalf.y, 0.) * vec3(out1, 1., 1.);
+          p.y = uMouth + aTo.y * uHalf.y * out1 - (.5 + aSeed.y * .4) * max(t - .55, 0.) * uHalf.y * .55;
+          p.x += sin(t * (1.6 + aSeed.z * 2.) + aSeed.w * 6.3) * .13 * out1;
+          p.z = -${DIST.toFixed(1)} + aTo.z * out1;
+          mat3 R = turn(aSeed.yzw - .5, t * (3. + aSeed.z * 6.) + aSeed.x * 6.3);
+          vec3 q = R * (position * vec3(.05 + aSeed.y * .035, .085 + aSeed.w * .05, 1.) * clamp(uHalf.x / 1.9, .58, 1.));
+          float shine = abs((R * normal).z);
+          vC = aColor * (.2 + .6 * pow(shine, 1.5));
+          gl_Position = projectionMatrix * modelViewMatrix * vec4(p + q * step(.001, t), 1.);
+        }`,
+      fragmentShader: 'varying vec3 vC; void main(){ gl_FragColor = vec4(vC, 1.); }',
+    }));
+    this.paper.frustumCulled = false;
+
+    this.light = new THREE.PointLight('#ffd9a0', 0, 9, 1.4);
+    this.light.position.set(1.6, 1.7, -2.2);
+    camera.add(this.light); // 常驻，亮度为 0 时不影响画面，避免首次开盒重编译着色器
+  }
+
+  // 按屏幕比例摆放：竖屏时盒子整体居中一些，两侧不出界
+  layout() {
+    const halfH = DIST * Math.tan((this.camera.fov * Math.PI) / 360), halfW = halfH * this.camera.aspect;
+    const tall = halfW < halfH;
+    const scale = Math.min(1.05, (halfW * 2) / 1.9);
+    return { halfW, halfH, scale, rootY: halfH * (tall ? -0.68 : -0.93), prizeY: halfH * (tall ? 0.16 : 0.06) };
+  }
+
+  update(s, u, t, L) {
+    this.group.visible = s > 0;
+    this.light.intensity = s * 9;
+    if (s <= 0) return;
+    const k = ease(s), far = (DIST + 1.3) / DIST;
+    this.dim.material.opacity = 0.84 * k;
+    this.dim.scale.set(L.halfW * 2.1 * far, L.halfH * 2.1 * far, 1);
+    this.rays.scale.copy(this.dim.scale);
+    this.u.uHalf.value.set(L.halfW, L.halfH);
+    this.u.uCenter.value.set(0, L.prizeY);
+    this.u.uMouth.value = L.rootY + L.scale;
+    this.u.uK.value = ease(clamp01((u - 0.2) / 0.4)) * k;
+    this.u.uT.value = t;
+    this.paper.visible = t > 0 && t < 9 && s > 0.35;
+  }
+}
+
 export class Gifts {
-  constructor(U) {
+  constructor(U, camera, calm) {
+    this.camera = camera;
+    this.stage = new Stage(U, camera);
+    this.stage.u.uFlashK.value = calm ? 0 : 1;
+    this.active = null;
+    this.onPresent = () => {};
+    this.onDismiss = () => {};
     this.group = new THREE.Group();
     this.onOpen = () => {};
     this.nextHop = 4;
+    this.spot = new THREE.Vector3();
+    this.up = new THREE.Vector3(0, 1, 0);
+    this.face = new THREE.Quaternion();
+    this.spin = new THREE.Quaternion();
+    this.lean = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), 0.2);
     const ribbons = {
       gold: new THREE.MeshPhysicalMaterial({ color: '#e8b04a', metalness: 0.9, roughness: 0.3 }),
       red: new THREE.MeshPhysicalMaterial({ color: '#b30d22', metalness: 0.3, roughness: 0.35 }),
@@ -241,7 +354,7 @@ export class Gifts {
 
       root.add(box, lid, prize, sparks);
       this.group.add(root);
-      const it = { root, box, lid, prize, beam, beamU, glow, sparks, sparkU, hit, w, h, lh, blessing, side: i % 2 ? 1 : -1, open: false, u: 0, hop: -1 };
+      const it = { root, box, lid, prize, beam, beamU, glow, sparks, sparkU, hit, w, h, lh, blessing, side: i % 2 ? 1 : -1, open: false, u: 0, hop: -1, s: 0, home: root.position.clone(), turn: root.quaternion.clone(), yaw: root.rotation.y };
       hit.userData.gift = it;
       this.pose(it, 0);
       return it;
@@ -251,7 +364,7 @@ export class Gifts {
 
   // 朝向镜头这一侧、最靠近正面的程度，1 为正前方
   facing(it, camera) {
-    const p = it.root.position, c = camera.position;
+    const p = it.home, c = camera.position;
     return (p.x * c.x + p.z * c.z) / (Math.hypot(p.x, p.z) * Math.hypot(c.x, c.z) || 1);
   }
 
@@ -261,44 +374,63 @@ export class Gifts {
   }
 
   toggle(it) {
-    it.open = !it.open;
+    if (this.active) return;
     it.hop = -1;
-    if (it.open) { it.sparkU.uT.value = -0.28; this.touched = true; this.onOpen(it); }
+    if (it.open) { it.open = false; return; }
+    this.touched = true;
+    this.active = it;
+    this.leaving = false;
+    it.beam.renderOrder = 60;
+    it.sparks.renderOrder = 61;
+    this.onPresent(it);
+  }
+
+  // 礼物已经亮相才能收下，避免连点时一闪而过
+  dismiss() {
+    if (!this.active || this.leaving || this.active.u < 0.75) return false;
+    this.leaving = true;
+    this.onDismiss(this.active);
+    return true;
   }
 
   // 给按钮用：拆开镜头前最近的一个；全拆完了就都收回去
   openNext(camera) {
     const rest = this.items.filter((it) => !it.open).sort((a, b) => this.facing(b, camera) - this.facing(a, camera));
     if (rest.length) this.toggle(rest[0]);
-    else for (const it of this.items) this.toggle(it);
-  }
-
-  labelPoint(it, v) {
-    return it.root.localToWorld(v.set(0, it.h + 2.05, 0));
+    else for (const it of this.items) it.open = false;
   }
 
   pose(it, time, camera) {
-    const { u, h, w, lh, side } = it;
+    const { u, h, w, lh, side } = it, s = ease(it.s), L = this.L;
     const hop = it.hop >= 0 ? Math.sin(clamp01(it.hop / 0.5) * Math.PI) : 0;
     const wind = u < 0.2 ? Math.sin((u / 0.2) * Math.PI) : 0;
     const fly = ease(clamp01((u - 0.16) / 0.5)), rise = clamp01((u - 0.3) / 0.62), lit = ease(clamp01((u - 0.16) / 0.25));
     it.box.scale.set(1 + wind * 0.06, 1 - wind * 0.14, 1 + wind * 0.06);
-    it.box.rotation.z = wind * Math.sin(u * 160) * 0.05 + hop * 0.04 * side;
+    it.box.rotation.z = wind * Math.sin(u * 160) * (0.05 + 0.05 * s) + hop * 0.04 * side;
     it.box.position.y = hop * 0.1;
 
     // 盒盖翻一圈后斜靠在盒子旁边
     const closedY = h - 0.02 + lh / 2, rest = w / 2 + 0.36;
     it.lid.position.set(side * rest * fly, closedY * (1 - fly) + (w / 2) * 0.92 * fly + Math.sin(fly * Math.PI) * 1.5 - wind * 0.14 * h + hop * 0.24, 0);
-    it.lid.rotation.z = -side * (Math.PI * 2 + 1.25) * fly + hop * 0.1 * side;
+    it.lid.rotation.set(0, 0, -side * (Math.PI * 2 + 1.25) * fly + hop * 0.1 * side);
+    if (s > 0) {
+      // 全屏时盒盖直接朝镜头上方飞出画面
+      it.lid.position.x += (side * 0.9 * fly - it.lid.position.x) * s;
+      it.lid.position.y += (closedY + fly * 4 - wind * 0.14 * h - it.lid.position.y) * s;
+      it.lid.position.z = 2.4 * fly * s;
+      it.lid.rotation.x = -fly * 3 * s;
+    }
 
     it.prize.visible = rise > 0;
     if (rise > 0) {
       const k = backOut(rise);
-      it.prize.position.y = h * 0.4 + (h * 0.6 + 0.95) * k + Math.sin(time * 1.7) * 0.05 * rise;
-      it.prize.scale.setScalar(Math.max(1.22 * k, 0.001));
+      const top = lerp(h + 0.95, L ? (L.prizeY - L.rootY) / L.scale : 0, s);
+      it.prize.position.y = h * 0.4 + (top - h * 0.4) * k + Math.sin(time * 1.7) * 0.05 * rise;
+      it.prize.scale.setScalar(Math.max(lerp(1.22, 1.62, s) * k, 0.001));
       // 礼物始终正对镜头，只轻轻左右摆
-      const toward = camera ? Math.atan2(camera.position.x - it.root.position.x, camera.position.z - it.root.position.z) - it.root.rotation.y : 0;
-      it.prize.rotation.y = toward + (1 - rise) * 7 + Math.sin(time * 0.8) * 0.4;
+      let toward = camera ? Math.atan2(camera.position.x - it.home.x, camera.position.z - it.home.z) - it.yaw : 0;
+      toward = Math.atan2(Math.sin(toward), Math.cos(toward));
+      it.prize.rotation.y = toward * (1 - s) + (1 - rise) * 7 + Math.sin(time * 0.8) * 0.4;
     }
     it.beam.visible = lit > 0;
     it.beamU.uK.value = lit * (1 + 0.8 * Math.sin(clamp01((u - 0.16) / 0.6) * Math.PI));
@@ -308,6 +440,18 @@ export class Gifts {
     it.hit.position.y = (top - below) / 2;
   }
 
+  // 在树下的位置和镜头前的展示位之间搬运礼物，途中转一圈
+  carry(it) {
+    const { camera, L } = this, k = ease(it.s);
+    camera.updateMatrixWorld();
+    camera.localToWorld(this.spot.set(0, L.rootY, -DIST));
+    it.root.position.lerpVectors(it.home, this.spot, k);
+    it.root.position.y += Math.sin(k * Math.PI) * 0.7;
+    this.face.copy(camera.quaternion).multiply(this.lean);
+    it.root.quaternion.slerpQuaternions(it.turn, this.face, k).multiply(this.spin.setFromAxisAngle(this.up, k * TAU));
+    it.root.scale.setScalar(lerp(1, L.scale, k));
+  }
+
   update(dt, time, camera, active) {
     if (active && !this.touched && time > this.nextHop) {
       // 还没人拆过时，正面的盒子偶尔自己跳一下
@@ -315,15 +459,32 @@ export class Gifts {
       if (front.length) front[Math.floor(Math.random() * front.length)].hop = 0;
       this.nextHop = time + 2.6 + Math.random() * 1.6;
     }
+    const now = this.active;
+    this.L = this.stage.layout();
+    if (now) {
+      now.s = this.leaving ? Math.max(now.s - dt / 0.8, 0) : Math.min(now.s + dt / 0.95, 1);
+      if (!this.leaving && now.s === 1 && !now.open) {
+        now.open = true;
+        now.sparkU.uT.value = -0.36;
+        this.onOpen(now);
+      }
+      this.carry(now);
+      if (this.leaving && now.s === 0) {
+        now.beam.renderOrder = 5;
+        now.sparks.renderOrder = 6;
+        this.active = null;
+      }
+    }
     for (const it of this.items) {
       const goal = it.open ? 1 : 0;
-      const moving = it.u !== goal || it.hop >= 0 || it.u > 0;
+      const moving = it.u !== goal || it.hop >= 0 || it.u > 0 || it === now;
       if (it.hop >= 0 && (it.hop += dt) > 0.5) it.hop = -1;
-      it.u = goal ? Math.min(it.u + dt / 1.5, 1) : Math.max(it.u - dt / 0.9, 0);
+      it.u = goal ? Math.min(it.u + dt / 1.9, 1) : Math.max(it.u - dt / 0.9, 0);
       const t = it.sparkU.uT;
       if (it.open || t.value > 0) t.value += dt;
       it.sparks.visible = t.value > 0 && t.value < 3;
       if (moving) this.pose(it, time, camera);
     }
+    this.stage.update(now ? now.s : 0, now ? now.u : 0, now ? now.sparkU.uT.value : -1, this.L);
   }
 }

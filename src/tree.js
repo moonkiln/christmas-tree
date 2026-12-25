@@ -316,16 +316,7 @@ function hangers(count, minGap, placed, sizeAt, push) {
   return items;
 }
 
-function buildOrnaments() {
-  const placed = [];
-  const balls = hangers(118, 0.86, placed, (t) => lerp(0.3, 0.15, t) * (0.8 + rand() * 0.45), 0.55);
-  const colors = ['#c3122a', '#c3122a', '#e0a63a', '#e0a63a', '#f3dcae', '#0f6b52', '#7a1030', '#c9d6ea'];
-  const ball = new THREE.InstancedMesh(new THREE.SphereGeometry(1, 28, 20),
-    new THREE.MeshPhysicalMaterial({ metalness: 1, roughness: 0.2, clearcoat: 1, clearcoatRoughness: 0.08 }), balls.length);
-  balls.forEach((_, i) => ball.setColorAt(i, new THREE.Color(colors[i % colors.length])));
-
-  const canes = hangers(22, 0.95, placed, (t) => lerp(1, 0.6, t), 0.12);
-  canes.forEach((c) => { c.rz = gauss() * 0.3; });
+export function caneGeometry() {
   class Hook extends THREE.Curve {
     getPoint(k, v = new THREE.Vector3()) {
       const L = 0.62, r = 0.15, arc = Math.PI * r, d = k * (L + arc);
@@ -341,6 +332,20 @@ function buildOrnaments() {
     col.push(...(red ? [0.72, 0.01, 0.03] : [0.95, 0.93, 0.88]));
   }
   tube.setAttribute('color', attr(col, 3));
+  return tube;
+}
+
+function buildOrnaments() {
+  const placed = [];
+  const balls = hangers(118, 0.86, placed, (t) => lerp(0.3, 0.15, t) * (0.8 + rand() * 0.45), 0.55);
+  const colors = ['#c3122a', '#c3122a', '#e0a63a', '#e0a63a', '#f3dcae', '#0f6b52', '#7a1030', '#c9d6ea'];
+  const ball = new THREE.InstancedMesh(new THREE.SphereGeometry(1, 28, 20),
+    new THREE.MeshPhysicalMaterial({ metalness: 1, roughness: 0.2, clearcoat: 1, clearcoatRoughness: 0.08 }), balls.length);
+  balls.forEach((_, i) => ball.setColorAt(i, new THREE.Color(colors[i % colors.length])));
+
+  const canes = hangers(22, 0.95, placed, (t) => lerp(1, 0.6, t), 0.12);
+  canes.forEach((c) => { c.rz = gauss() * 0.3; });
+  const tube = caneGeometry();
   const cane = new THREE.InstancedMesh(tube, new THREE.MeshPhysicalMaterial({ vertexColors: true, roughness: 0.28, clearcoat: 1 }), canes.length);
   return [new Swarm(ball, balls), new Swarm(cane, canes)];
 }
@@ -381,55 +386,6 @@ function buildStar(U) {
   return { group, body, material };
 }
 
-function wrapTexture(kind, base, ink) {
-  const c = document.createElement('canvas');
-  c.width = c.height = 256;
-  const x = c.getContext('2d');
-  x.fillStyle = base; x.fillRect(0, 0, 256, 256);
-  x.fillStyle = x.strokeStyle = ink;
-  if (kind === 0) for (let i = -256; i < 512; i += 42) { x.beginPath(); x.lineWidth = 9; x.moveTo(i, 0); x.lineTo(i + 256, 256); x.stroke(); }
-  else if (kind === 1) for (let i = 0; i < 6; i++) for (let j = 0; j < 6; j++) { x.beginPath(); x.arc(i * 43 + (j % 2 ? 32 : 11), j * 43 + 21, 6.5, 0, TAU); x.fill(); }
-  else for (let i = 0; i < 5; i++) for (let j = 0; j < 5; j++) {
-    x.save(); x.translate(i * 52 + 24, j * 52 + 24); x.lineWidth = 2.5;
-    for (let k = 0; k < 3; k++) { x.rotate(Math.PI / 3); x.beginPath(); x.moveTo(-14, 0); x.lineTo(14, 0); x.stroke(); }
-    x.restore();
-  }
-  const t = new THREE.CanvasTexture(c);
-  t.colorSpace = THREE.SRGBColorSpace;
-  return t;
-}
-
-function buildGifts() {
-  const group = new THREE.Group();
-  const gold = new THREE.MeshPhysicalMaterial({ color: '#e8b04a', metalness: 0.9, roughness: 0.3 });
-  const red = new THREE.MeshPhysicalMaterial({ color: '#b30d22', metalness: 0.3, roughness: 0.35 });
-  const specs = [
-    // 角度, 半径, 宽, 高, 深, 花纹, 底色, 花色, 丝带
-    [1.2, 3.5, 1.35, 1.0, 1.2, 2, '#7d0c1f', '#e9c27a', gold], [1.75, 4.3, 1.0, 0.72, 0.95, 0, '#cdbf9f', '#b3162b', red],
-    [0.62, 4.1, 1.05, 1.35, 1.0, 1, '#0d4537', '#e9c27a', gold], [2.35, 3.7, 1.2, 1.2, 1.1, 2, '#142a55', '#dfe8f7', gold],
-    [0.1, 3.8, 1.3, 0.8, 1.1, 0, '#8f1024', '#c42b3f', gold], [3.2, 3.9, 1.1, 1.1, 1.2, 1, '#cdbf9f', '#a87a24', red],
-    [4.0, 3.7, 1.4, 0.9, 1.1, 2, '#0d4537', '#cfe5dc', gold], [4.9, 3.9, 1.0, 1.3, 1.0, 1, '#7d0c1f', '#f3dcae', gold], [5.6, 4.0, 1.25, 0.8, 1.2, 0, '#142a55', '#2d4d8d', gold],
-  ];
-  for (const [a, r, w, h, d, kind, base, ink, ribbon] of specs) {
-    const gift = new THREE.Group();
-    const add = (geo, mat, x, y, z) => { const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); gift.add(m); return m; };
-    const paper = new THREE.MeshPhysicalMaterial({ map: wrapTexture(kind, base, ink), roughness: 0.42, clearcoat: 0.5, clearcoatRoughness: 0.3 });
-    add(new THREE.BoxGeometry(w, h, d), paper, 0, h / 2, 0);
-    add(new THREE.BoxGeometry(w * 0.13, h + 0.025, d + 0.025), ribbon, 0, h / 2, 0);
-    add(new THREE.BoxGeometry(w + 0.025, h + 0.025, d * 0.13), ribbon, 0, h / 2, 0);
-    for (const side of [-1, 1]) {
-      const loop = add(new THREE.TorusGeometry(0.17, 0.042, 8, 24), ribbon, side * 0.17, h + 0.11, 0);
-      loop.scale.set(1.15, 0.72, 1.6);
-      loop.rotation.z = side * 0.45;
-    }
-    add(new THREE.SphereGeometry(0.075, 12, 10), ribbon, 0, h + 0.07, 0);
-    gift.position.set(Math.cos(a) * r, 0, Math.sin(a) * r);
-    gift.rotation.y = -a + rand() * 0.9;
-    group.add(gift);
-  }
-  return group;
-}
-
 export function buildTree(U, q) {
   const group = new THREE.Group();
   const bulbs = buildBulbs(U, q.bulbs);
@@ -446,8 +402,7 @@ export function buildTree(U, q) {
   const core = new THREE.Mesh(new THREE.LatheGeometry(profile, 24), new THREE.MeshBasicMaterial({ color: '#02100b', side: THREE.DoubleSide }));
   const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.34, 0.48, 1.6, 14), new THREE.MeshStandardMaterial({ color: '#4a2a17', roughness: 0.9 }));
   trunk.position.y = 0.7;
-  const gifts = buildGifts();
-  group.add(sprigs, bulbs.points, dust, ...swarms.map((s) => s.mesh), star.group, core, trunk, gifts);
+  group.add(sprigs, bulbs.points, dust, ...swarms.map((s) => s.mesh), star.group, core, trunk);
 
   return {
     group,

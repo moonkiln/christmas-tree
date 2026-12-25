@@ -6,6 +6,7 @@ import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js'
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { buildTree, STAR_Y, Y0, Y1 } from './tree.js';
 import { buildSky, buildGround, buildSnow, buildComet, Fireworks, WishText } from './world.js';
+import { Gifts } from './gifts.js';
 import { Music } from './music.js';
 
 const $ = (id) => document.getElementById(id);
@@ -79,10 +80,11 @@ const glowLights = [0, 1, 2].map((i) => {
 });
 
 const tree = buildTree(U, quality);
+const gifts = new Gifts(U);
 const fireworks = new Fireworks(U, quality.fire);
 const comet = buildComet(U);
 const wishText = new WishText(U, quality.text);
-scene.add(buildSky(U), buildGround(U), tree.group, buildSnow(U, quality.snow), fireworks.group, comet.points, camera, moonLight, fill, ...glowLights);
+scene.add(buildSky(U), buildGround(U), tree.group, gifts.group, buildSnow(U, quality.snow), fireworks.group, comet.points, camera, moonLight, fill, ...glowLights);
 
 camera.add(wishText.points);
 
@@ -104,7 +106,7 @@ function resize() {
   composer.setSize(w, h);
   U.uPR.value = (pixelRatio * h) / 900;
   const half = Math.tan((camera.fov * Math.PI) / 360);
-  const next = Math.max(21.8, 5.5 / (half * camera.aspect));
+  const next = Math.max(21.8, 6.3 / (half * camera.aspect));
   const off = camera.position.clone().sub(controls.target);
   if (!baseDistance) off.set(0.1, -0.115, 1).setLength(next * 1.32);
   else off.multiplyScalar(next / baseDistance);
@@ -165,10 +167,31 @@ function showPlaying() {
 $('play').addEventListener('click', () => music.setPlaying(!music.audible));
 $('next').addEventListener('click', () => music.next());
 $('fire').addEventListener('click', () => volley(small ? 4 : 6));
+$('gift').addEventListener('click', () => { if (ignited) gifts.openNext(camera); });
+
+// 祝福语跟着打开的礼物走
+const blessing = document.querySelector('.blessing');
+let told = null, toldUntil = 0;
+gifts.onOpen = (it) => {
+  told = it;
+  toldUntil = U.uTime.value + 7.5;
+  setTimeout(() => { if (told === it) blessing.textContent = it.blessing; }, 700);
+  setTimeout(() => { if (it.open) music.shimmer(); }, 420);
+};
+const spot = new THREE.Vector3();
+function placeBlessing(time) {
+  const show = told && told.open && told.u > 0.55 && time < toldUntil && gifts.facing(told, camera) > -0.1;
+  blessing.classList.toggle('show', Boolean(show));
+  if (!show) return;
+  gifts.labelPoint(told, spot).project(camera);
+  const half = blessing.offsetWidth / 2 + 12;
+  const x = Math.min(Math.max((spot.x * 0.5 + 0.5) * innerWidth, half), innerWidth - half);
+  blessing.style.transform = `translate(${x}px, ${(0.5 - spot.y * 0.5) * innerHeight}px) translate(-50%, -100%)`;
+}
 $('galaxy').addEventListener('click', (e) => {
   morphTarget = morphTarget ? 0 : 1;
   e.currentTarget.setAttribute('aria-pressed', String(!morphTarget));
-  labels.galaxy.textContent = morphTarget ? '化作星河' : '聚成圣诞树';
+  labels.galaxy.textContent = morphTarget ? '化作星河' : '聚成树';
 });
 
 const form = $('wish-form');
@@ -187,12 +210,24 @@ form.addEventListener('submit', (e) => {
   if (wishText.show(text, camera)) { $('wish-text').value = ''; toggleWish(false); }
 });
 
+const pointer = new THREE.Vector2();
+function giftAt(x, y) {
+  ray.setFromCamera(pointer.set(x, y), camera);
+  return gifts.pick(ray, camera);
+}
+canvas.addEventListener('pointermove', (e) => {
+  if (e.pointerType !== 'mouse' || e.buttons || !ignited) return;
+  canvas.style.cursor = giftAt((e.clientX / innerWidth) * 2 - 1, 1 - (e.clientY / innerHeight) * 2) ? 'pointer' : '';
+});
 let down = null;
 canvas.addEventListener('pointerdown', (e) => { down = { x: e.clientX, y: e.clientY, t: performance.now() }; });
 canvas.addEventListener('pointerup', (e) => {
   if (!down || !ignited) return;
   if (Math.hypot(e.clientX - down.x, e.clientY - down.y) < 7 && performance.now() - down.t < 400) {
-    fireworks.launch(skyPoint((e.clientX / innerWidth) * 2 - 1, 1 - (e.clientY / innerHeight) * 2, baseDistance + 13));
+    const x = (e.clientX / innerWidth) * 2 - 1, y = 1 - (e.clientY / innerHeight) * 2;
+    const gift = giftAt(x, y);
+    if (gift) gifts.toggle(gift);
+    else fireworks.launch(skyPoint(x, y, baseDistance + 13));
   }
   down = null;
 });
@@ -243,6 +278,8 @@ renderer.setAnimationLoop((now) => {
   for (const l of glowLights) l.intensity = lit * 17;
   tree.update(time, U.uMorph.value, starBase * (1 + starPulse));
   U.uStar.value = starBase * (1 + starPulse);
+  gifts.update(dt, time, camera, ignited);
+  placeBlessing(time);
   fireworks.update(dt);
   wishText.update(dt, camera, 6 + (STAR_Y - 6) * ease(U.uMorph.value));
   controls.update();

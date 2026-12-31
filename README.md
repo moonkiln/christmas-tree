@@ -22,10 +22,3 @@ GitHub Pages 直接从 `main` 分支根目录发布，`app.js` 需要一起提�
 ## 第三方
 
 Three.js（MIT）；Pinyon Script、Noto Serif SC 字体子集（SIL OFL 1.1）。
-
-## 跨年页（2027/）
-
-https://moonkiln.github.io/christmas-tree/2027/
-
-按访客设备的本地时间倒数到 2027 年零点：数字炸开成 2027、烟花、天灯，最后是新年的第一次日出。零点前可以彩排，零点后可以重温。
-源码在 `src/newyear/`，用 `npm run build:2027` 打包，`npm run render-music:2027` 重新渲染音乐（《友谊地久天长》）。

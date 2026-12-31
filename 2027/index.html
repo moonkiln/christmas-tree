@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>跨年夜 · 2027</title>
+<meta name="description" content="一起倒数到 2027 年，看零点的烟花和新年的第一次日出。">
+<meta name="theme-color" content="#040814">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%23081224'/%3E%3Cpath d='M8 13c0-6 4-8 8-8s8 2 8 8c0 5-2 9-3 13H11C10 22 8 18 8 13z' fill='%23ff7a3a'/%3E%3C/svg%3E">
+<link rel="preload" href="fonts/bodoni.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="style.css?v=fad42e1bf9">
+</head>
+<body class="waiting">
+<canvas id="scene" aria-label="江边城市的跨年夜，夜空中有倒计时"></canvas>
+
+<header class="caption">
+  <h1 id="headline">距离 2027 年还有</h1>
+  <p id="sub"></p>
+</header>
+<p id="timer" class="unseen" role="status"></p>
+<p class="tag">彩排中</p>
+
+<div class="gate">
+  <button id="start" type="button">一起跨年</button>
+  <p>会响起音乐</p>
+</div>
+
+<p class="hint" id="hint" aria-hidden="true">点夜空放烟花</p>
+
+<form class="wish" id="wish-form" hidden>
+  <label for="wish-text" class="unseen">写下新年愿望</label>
+  <input id="wish-text" maxlength="10" autocomplete="off" enterkeyhint="send" placeholder="平安喜乐">
+  <button type="submit">放飞</button>
+</form>
+
+<nav class="controls" aria-label="控制">
+  <button id="play" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><path class="i-pause" d="M8 5v14M16 5v14"/><path class="i-play" d="M8 5l11 7-11 7z"/></svg><span>暂停音乐</span></button>
+  <button id="fire" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 9V3M12 21v-6M9 12H3M21 12h-6M9.9 9.9L5.6 5.6M18.4 18.4l-4.3-4.3M14.1 9.9l4.3-4.3M5.6 18.4l4.3-4.3"/></svg><span>放烟花</span></button>
+  <button id="wish" type="button" aria-expanded="false" aria-controls="wish-form"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5.5 10C5.5 5.5 8.500 3 12 3s6.500 2.500 6.500 7c0 4-1.500 7-2.300 9.500H7.800C7 17 5.500 14 5.500 10zM9 21.500h6"/></svg><span>放天灯</span></button>
+  <button id="rehearse" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 7v5l3.500 2M4 12a8 8 0 1 0 2.500-5.800M4 4v3.500h3.500"/></svg><span>彩排零点</span></button>
+</nav>
+
+<p class="fallback" hidden>当前浏览器无法显示这个画面，请换新版浏览器打开。</p>
+<script type="module" src="app.js?v=82eb7949f5"></script>
+</body>
+</html>
